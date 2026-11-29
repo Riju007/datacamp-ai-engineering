@@ -16,23 +16,16 @@ settings: ProviderSettings = get_provider_settings("groq")
 BASE_URL: Final[str] = settings.base_url
 API_KEY: Final[str] = settings.api_key
 MODEL: Final[str] = settings.model
-
+SYSTEM_PROMPT: Final[str] = """
+- You are a text analysis assistant
+- You will be given a text excerpt.
+- The input text maybe one line or more than one line.
+- You need to infer the language and the number of sentences of the given delimited text
+- then if the text contains more than one sentence, generate a suitable title for it.
+- Input text will be given to in a triple backticks quote like like this - ```sample text```
+"""
 
 client = OpenAI(base_url=BASE_URL, api_key=API_KEY)
-
-message_list = [
-    {
-        "role": "system",
-        "content": """
-            - You are a text analysis assistant
-            - You will be given a text excerpt.
-            - The input text maybe one line or more than one line.
-            - You need to infer the language and the number of sentences of the given delimited text
-            - then if the text contains more than one sentence, generate a suitable title for it.
-            - Input text will be given to in a triple backticks quote like like this - ```sample text```
-        """,
-    }
-]
 
 
 class TextAnalysis(BaseModel):
@@ -57,8 +50,10 @@ class TextAnalysis(BaseModel):
 
 def analyze_text(text: str) -> TextAnalysis:
     try:
-        message_dict = {"role": "user", "content": text}
-        message_list.append(message_dict)
+        message_list = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": f"```{text}```"},
+        ]
         response: ChatCompletion = client.chat.completions.parse(
             messages=message_list,
             model=MODEL,
@@ -71,9 +66,12 @@ def analyze_text(text: str) -> TextAnalysis:
 
 
 def main():
-    text = "what is the Capital of Japan?"
-    formatted_input_text = f"```{text}```"
-    result = analyze_text(formatted_input_text)
+    text = """
+Docker packages an application with all its dependencies into a single container.
+This ensures the code runs identically on a developer's laptop and in production.
+Teams adopt it to eliminate environment mismatches.
+"""
+    result = analyze_text(text)
     print(result.model_dump_json(indent=4))
 
 
