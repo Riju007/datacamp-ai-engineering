@@ -5,7 +5,14 @@ from openai import OpenAI, OpenAIError
 from openai.types.chat.chat_completion import ChatCompletion
 
 # from openai.types.chat import ChatCompletionMessageParam
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveInt,
+    model_validator,
+    ValidationError,
+)
 from datacamp_ai_engineering.provider_config import (
     get_provider_settings,
     ProviderSettings,
@@ -28,8 +35,7 @@ SYSTEM_PROMPT: Final[str] = """
 client = OpenAI(base_url=BASE_URL, api_key=API_KEY)
 
 
-class TextAnalysis(BaseModel):
-    text: str = Field(..., description="the original input excerpt")
+class TextAnalysisLLM(BaseModel):
     language: str = Field(
         ...,
         description="the detected language like English, French, German etc.",
@@ -47,20 +53,32 @@ class TextAnalysis(BaseModel):
 
     model_config = ConfigDict(strict=True)
 
+    @model_validator(mode="after")
+    def validate_title(self):
+        if self.sentence_count == 1 and self.title is not None:
+            raise ValueError("Title should be None for single sentence")
+        return self
 
-def analyze_text(text: str) -> TextAnalysis:
+
+class TextAnalysis(TextAnalysisLLM):
+    text: str = Field(..., description="the original input excerpt")
+
+
+def analyze_text(text: str) -> TextAnalysis | None:
     try:
         message_list = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"```{text}```"},
         ]
-        response: ChatCompletion = client.chat.completions.parse(
+        response: ChatCompletion | None = client.chat.completions.parse(
             messages=message_list,
             model=MODEL,
-            response_format=TextAnalysis,
+            response_format=TextAnalysisLLM,
         )
-        message = response.choices[0].message.parsed
-        return message
+        if response:
+            parsed = response.choices[0].message.parsed
+            result = TextAnalysis(text=text, **parsed.model_dump())
+            return result
     except OpenAIError as ex:
         print(ex)
 
